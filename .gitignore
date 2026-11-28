@@ -33,3 +33,6 @@ results/archive*/
 results/*.progress.jsonl
 # Local remote-machine automation
 scripts/nc_redecode_loop.sh
+
+# Local research report
+/report/

@@ -14,9 +14,7 @@ pipeline.
   priors, and optional telescoping-decoder integration.
 - `scripts/`: experiment drivers and analysis.
 - `results/`: numerical records, tables, and PNG figures from local experiments.
-- `REPORT.md`: initial experiment notes; some interpretations were subsequently
-  refined in `report/report.tex`.
-- `report/report.tex`: revised report source; `report/report_v1.tex` is an earlier draft.
+- `REPORT.md`: initial experiment notes.
 - `external/yarn`: pinned upstream toolkit submodule providing code matrices,
   schedules, and the optional telescoping decoder.
 
@@ -53,9 +51,9 @@ The optional telescoping experiments need a separate installation of
 README. Gurobi requires your own license, kept outside Git (the current scripts
 look for `~/gurobi.lic`). GPU stages are enabled with `NAQEC_GPU=1`.
 
-Generated PDFs, build logs, downloaded papers, environments, and machine-specific
-transfer automation are excluded from version control. Analysis scripts can
-regenerate figure PDFs needed to compile the LaTeX report.
+The local `report/` folder, generated PDFs, build logs, downloaded papers,
+environments, and machine-specific transfer automation are excluded from version
+control.
 
 ## Neural-decoder direction
 
