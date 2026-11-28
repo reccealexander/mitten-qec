@@ -1,0 +1,35 @@
+# Local environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.nbc
+*.nbi
+.DS_Store
+.pytest_cache/
+# Credentials and machine configuration
+.env
+.env.*
+!.env.example
+*.lic
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*
+.ssh/
+# Downloaded references and generated artifacts
+references/
+*.log
+*.pdf
+*.aux
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+results/nc_shots*/
+results/archive*/
+results/*.progress.jsonl
+# Local remote-machine automation
+scripts/nc_redecode_loop.sh

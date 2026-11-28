@@ -1,0 +1,3 @@
+[submodule "external/yarn"]
+	path = external/yarn
+	url = https://github.com/a7b/yarn.git

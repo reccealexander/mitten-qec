@@ -1,0 +1,8 @@
+# Direct dependencies from the Python 3.13 experiment environment.
+numpy==2.5.5
+scipy==1.18.1
+stim==1.16.0
+relay-bp==0.3.0
+ldpc==2.4.1
+numba==0.68.1
+matplotlib==3.11.2
