@@ -1,4 +1,4 @@
-"""Memory experiments decoded with the yarn telescoping decoder (CPU-only: S3 + Gurobi S4).
+"""Memory experiments decoded with the yarn telescoping decoder (S3 + Gurobi S4 on CPU; S1/S2 on GPU with NAQEC_GPU=1).
 
 The decoder parallelises its CPU stages internally, so shots are sampled in
 chunks and passed to ``decode`` one chunk at a time. Stage acceptance counts
@@ -16,6 +16,13 @@ import numpy as np
 
 from .circuits import NoiseModel, load_code, memory_circuit
 from .decode import per_round, wilson
+
+try:  # Optional local progress checkpoints (observational; not part of the published code).
+    from .checkpoint import DecoderCheckpoints
+except ModuleNotFoundError as exc:
+    if exc.name != f"{__package__}.checkpoint":
+        raise
+    DecoderCheckpoints = None
 
 
 def use_gpu() -> bool:
@@ -67,15 +74,13 @@ def run_point_T(code_name: str, rounds: int, nm: NoiseModel, basis: str, *, labe
             t_chunk = time.time()
             n = min(chunk, max_shots - shots)
             det, obs = circ.compile_detector_sampler(seed=seed0 * 100_000 + i).sample(n, separate_observables=True)
-            # Save accepted shots during a batch as well as the final result.
-            # This leaves the original sampling/batch size and decoder unchanged.
-            from .checkpoint import DecoderCheckpoints
-            checkpoints = DecoderCheckpoints().install()
+            checkpoints = DecoderCheckpoints().install() if DecoderCheckpoints else None
             try:
                 res = dec.decode(det.astype(np.uint8), true_obs=obs.astype(np.uint8),
                                  shot_ids=np.arange(shots, shots + n, dtype=np.uint64))
             finally:
-                checkpoints.close()
+                if checkpoints:
+                    checkpoints.close()
             # Save uncertified (NC) shots so they can be re-decoded offline with a longer IP budget.
             nc = np.flatnonzero(res.stage == 0)
             if nc.size:

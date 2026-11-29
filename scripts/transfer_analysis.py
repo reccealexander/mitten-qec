@@ -41,7 +41,7 @@ def load_points(decoder):
     if decoder == "relay":
         files, keep = ["exp1_idle.jsonl"], lambda r: r["basis"] == "X" and r["label"] in ("paper", "rb_transport")
     else:
-        files, keep = ["exp3_transfer.jsonl", "exp3_transfer_spark.jsonl", "exp4_hardware.jsonl"], \
+        files, keep = ["exp3_transfer.jsonl", "exp3_transfer_spark.jsonl"], \
             lambda r: r.get("decoder", "").startswith("telescoping") and r["rounds"] == 5 and \
             (r["label"] in ("paper", "rb_transport") or (r["label"] == "T2=1.5s"))
     for f in files:

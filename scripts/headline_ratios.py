@@ -88,7 +88,7 @@ lines += ["", "# Run configurations", "",
           "| File | Label | Decoder | Basis | p | Rounds | Shots | Fails | Per-round LER | 68% CI | Seed |",
           "|---|---|---|---|---|---|---|---|---|---|---|"]
 for fname in ("exp1_idle.jsonl", "exp2_heralds.jsonl", "zcheck_decoupled.jsonl", "exp3_transfer.jsonl",
-              "exp3_transfer_spark.jsonl", "exp4_hardware.jsonl"):
+              "exp3_transfer_spark.jsonl"):
     for r in recs(fname):
         dec = r.get("decoder", "relay-bp" + ("" if "mode" not in r else f" ({r['mode']})"))
         p = r["noise"]["p2"] if "noise" in r else r["p"]

@@ -45,3 +45,7 @@ scripts/nc_redecode_loop.sh
 
 # Local monitor for remote Spark runs (machine-specific)
 scripts/spark_watch.py
+
+# Local progress checkpointing for long runs (optional; telescope_run.py works without it)
+naqec/checkpoint.py
+tests/test_checkpoint.py
