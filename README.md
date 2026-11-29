@@ -47,10 +47,11 @@ conservative upper bound, not a direct simulation.
 
 κ is fitted on [[150,30,10]] (left), frozen, and used to predict the idling penalty on
 [[300,60,14]] from that code's own idle-free curve (right); the simulations with idling on
-[[300,60,14]] enter neither fit. κ lands within 15% of the value fitted directly on
-[[300,60,14]] (0.242 vs 0.210), but that code's steep curve turns this into an
-over-prediction of the penalty by a factor 1.3–1.5 at p = 0.40% and 0.45%. The measured
-penalties on [[300,60,14]] are 11–15×, against 4.6–6.2× on [[150,30,10]]. Bands are 68%
+[[300,60,14]] enter neither fit. κ lands within 20% of the value fitted directly on
+[[300,60,14]] (0.242 vs 0.203), but that code's steep curve turns this into an
+over-prediction of the penalty by a factor 1.3–1.6 at the three held-out points
+(p = 0.40%, 0.45% and 0.50%). The measured penalties on [[300,60,14]] are 6–15×, against
+4.6–6.2× on [[150,30,10]]. Bands are 68%
 and include the uncertainty of κ and of both idle-free fits; curves are drawn only where
 the shifted fit stays inside the measured range.
 
