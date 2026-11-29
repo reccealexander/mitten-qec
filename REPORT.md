@@ -1,61 +1,83 @@
 # Mitten qLDPC codes under realistic neutral-atom noise
 
-Projects #1 (idling during transport and readout) and #2 (erasure/loss heralds), run 2026-11-27.
-Code: `naqec/` (library), `scripts/` (experiments), `results/` (raw JSONL, logs, figures).
+Projects #1 (idling during transport and readout) and #2 (erasure/loss heralds), started 2026-11-27.
+Code: `naqec/` (library), `scripts/` (experiments), `results/` (raw JSONL, figures, tables).
+
+Unless stated otherwise, results below are **directly simulated** with Relay-BP. Statements marked
+*extrapolated* rely on a fitted rule applied outside the simulated range.
 
 ## Summary
 
-1. **The paper's simulations can be reproduced exactly.** I built my Stim circuits from the yarn repo's
-   check matrices and hook-free schedules. For [[150,30,10]] they produce exactly the authors' detector
-   error model (DEM): all 76,245 error mechanisms match, with identical probabilities.
-2. **Idling is not negligible for Rb.** All rates below are per-round logical error rates (LER), X basis.
+1. **Exact reproduction of the published detector error model.** Stim circuits built from the yarn repo's
+   check matrices and hook-free schedules reproduce the authors' detector error model (DEM) for
+   [[150,30,10]]: all 76,245 error mechanisms match, with identical probabilities. This validates the
+   circuits and noise model. It is not a re-run of the paper's logical-error-rate results, which used
+   their telescoping decoder.
+2. **Idling is not negligible for Rb.** All rates are per-round logical error rates (LER), X basis.
    - *Setup:* [[150,30,10]], the paper's 2-AOD transport timing (8.83 ms per cycle), Rb hyperfine qubits at T₂ = 1.5 s.
    - *Size of the effect:* idling raises the LER 3.2× at p = 0.3% and 5.6× at p = 0.2%. With 1 ms of readout
-     per check round it is 3.4× and 7.2×.
-   - *How it scales:* the penalty grows as p falls.
-   - *With Cs (T₂ = 12.6 s):* the penalty is only 1.3×.
-3. **Idling acts like adding a fixed amount to p.** At both p = 0.2% and p = 0.3%:
-   - *The rule:* LER_idle(p) ≈ LER_paper(p + Δp), with Δp ≈ 0.17 × (per-cycle dephasing probability of a
-     data atom). That works out to about 1/6 of it, and each data atom has 6 CNOTs per cycle.
-   - *Extrapolated to the paper's p = 0.1%,* this is an extrapolation, not a measurement:
-     - with 2-AOD timing, Rb idling makes the codes behave like p ≈ 0.15% ([[150,30,10]]) to 0.23% (the largest codes);
-     - keeping Δp ≤ 0.01% needs T₂ ≈ 7.5–20 s with 2-AOD or 4.6–13 s with 4-AOD.
+     per check round it is 3.4× and 7.2×. The penalty grows as p falls.
+   - *With Cs (T₂ = 12.6 s):* 1.31× at p = 0.3% (95% CI 1.04–1.65), and not resolved from 1 at p = 0.2%
+     (1.26, 95% CI 0.78–2.05).
+   - Confidence intervals for every ratio are in the table below and in `results/headline_ratios.md`.
+3. **Idling acts like adding a fixed amount to p, when dephasing is large enough.**
+   - *The rule:* LER_idle(p) ≈ LER_paper(p + Δp), with Δp ≈ κ q_cycle, κ ≈ 0.17–0.19, where q_cycle is the
+     per-cycle dephasing probability of a data atom. Each data atom has 6 CNOTs per cycle, so κ ≈ 1/6.
+   - *Where it holds:* simulated at p = 0.2–0.3%, it holds for q_cycle ≳ 0.15% (T₂ ≤ 3 s at the 2-AOD cycle
+     time). Below that it overestimates the shift (see the coherence sweep).
+   - *Extrapolated* to the paper's p = 0.1% and applied to all eight codes with their 2-AOD cycle times, Rb
+     idling makes the codes behave like p ≈ 0.15% ([[150,30,10]]) to 0.23% (the largest codes).
+   - *Extrapolated hardware requirement:* under three assumptions (the linear rule extrapolated to p = 0.1%,
+     2-AOD transport timing, and at most a 0.01-percentage-point shift in effective error), the codes would
+     need T₂ ≈ 7.5–20 s. Because the rule overestimates the shift at small dephasing, these values are
+     conservative upper bounds, not estimates.
 4. **The penalty is physical where it should be, and an artifact where it shouldn't.**
    - *X basis:* decoding with only the X-check detectors gives the same idling penalty (3.7× at 0.3%,
      8.1× at 0.2%). It is physical.
-   - *Z basis:* joint decoding showed a 2.2× penalty, but it disappears with Z-only decoding (1.07×).
-     Pure dephasing can't flip Z logicals; the extra noise was only hurting BP convergence on the joint graph.
-5. **Telling the decoder about heralds gives large gains.** Two-qubit gate error is 0.4%. When 50% of it is
-   heralded erasure (roughly what Yb has demonstrated), the herald-aware decoder is 24× better than one that
-   ignores the heralds. At 90% erasure it is more than 390× better: 0 failures in 40,000 shots.
-6. **Data-atom loss mostly matters through knowing which atom was lost.**
+   - *Z basis:* joint decoding showed a 2.2× penalty, but it drops to 1.07× (95% CI 0.85–1.35) with Z-only
+     decoding. Pure dephasing can't flip Z logicals; the extra noise was only hurting BP convergence on the
+     joint graph.
+5. **Herald-aware decoding (secondary benchmark).** This compares the *same* erasure model decoded with and
+   without herald information. At two-qubit gate error p₂ = 0.4%:
+   - with 50% of that error converted to heralded erasures (roughly what Yb has demonstrated), the
+     herald-aware decoder is 24× better (95% CI 17–36);
+   - with 90% converted, the aware decoder had 0 failures in 40,000 shots. That bounds its per-round LER at
+     1.5e-5 with 95% confidence (one-sided Clopper–Pearson), a gain of more than 130× (more than 340× at 68%).
+6. **Data-atom loss: the heralding-timing comparison is unresolved.**
    - *Setup:* 0.5% loss per data atom per cycle, on top of the paper's model at p = 0.2%.
-   - *Without heralds:* the LER is 5.6× the no-loss value.
-   - *With heralds:* 1.8×, whether the loss is heralded at the end of the cycle or immediately; the
-     confidence intervals overlap.
-   - *Implication:* a loss-detection step once per cycle captures almost all of the benefit.
+   - *Without heralds:* the LER is 5.6× the no-loss value. *With heralds:* 1.8×.
+   - End-of-cycle versus immediate heralding gives a ratio of 1.19 (95% CI 0.71–2.22): statistically
+     unresolved under this loss model.
+   - The model does not remove the gates a missing atom would no longer perform, so it cannot establish that
+     end-of-cycle loss detection is sufficient on hardware.
+7. **Hardware dependence** (coherence sweep, schedule distribution, memory length; see below).
+   - The idling penalty at p = 0.3% falls from 7.0× at T₂ = 0.75 s to 1.0× at T₂ = 12.6 s.
+   - Redistributing the same cycle time across the schedule changes the result by under 5%, unless all of
+     it is concentrated at one point (0.71×).
+   - Absolute per-round rates from Relay-BP depend on the number of rounds; penalty ratios do not.
 
 ## Method
 
 - **Circuits** (`naqec/circuits.py`). Built from `processor_codes/mitten/*/hook_free_SE_cycle_schedule.json`.
   Each cycle is an X-check round (12 layers), then a Z-check round (12 layers). All 30 logical observables
-  are tracked, so an error on any one counts as a block failure. 5 rounds per run; results are reported as
-  per-round LER, 1 − (1 − LER_shot)^(1/5).
+  are tracked, so an error on any one counts as a block failure. 5 rounds per run unless stated; results are
+  reported as per-round LER, 1 − (1 − LER_shot)^(1/rounds).
 - **Baseline noise** (paper App. I.4):
   - DEPOLARIZE2(p) after every CNOT;
   - DEPOLARIZE1(p) after every reset and before every measurement;
   - no data-preparation error and no idling.
 
-  The `NoiseModel.paper(p)` DEM matches the paper's bundled `.dem` exactly.
+  The `NoiseModel.paper(p)` DEM matches the paper's bundled `.dem` exactly, mechanism by mechanism.
 - **Idling.** Data atoms (and ancillas while in use) dephase throughout the cycle:
   - Pauli twirl p_z = (1 − e^(−t/T₂))/2, with T₁ = ∞;
-  - the transport time from Table XI is spread evenly over the 24 layers;
+  - the transport time from Table XI is spread evenly over the 24 layers unless stated;
   - optionally, data atoms also idle for 1 ms per check round during readout. Table XI excludes readout time.
 - **Coherence values.**
   - Rb hyperfine, T₂ = 1.5 s with XY16: Bluvstein et al., arXiv:2112.03923.
   - Cs, T₂ = 12.6 s across 6,100 atoms: Manetsch et al., arXiv:2403.12021.
 - **Decoder.** IBM `relay-bp` 0.3.0 (Relay-BP, 100 sets × 60 iterations, γ ∈ [−0.24, 0.66]) on the full
-  circuit-level DEM. The paper's telescoping decoder needs CUDA and Gurobi, which aren't available here.
+  circuit-level DEM, for every result in this report. The paper's telescoping decoder is being run separately
+  (see "In progress").
 - **Heralds** (`naqec/herald.py`).
   - Erasures and losses are Stim `HERALDED_ERASE` operations, and each herald is exposed as a detector.
   - *Herald-aware decoding:* for each shot, a DEM column that belongs to herald h gets prior p_col / P(h)
@@ -93,8 +115,9 @@ of the checks that see that basis's logical errors:
 | X | 0.20% | 2.20e-4 | 1.77e-3 | 8.1 | 7.2 |
 | Z | 0.30% | 2.43e-3 | 2.61e-3 | 1.07 | 2.2 |
 
-**Extrapolation to all codes** (`scripts/idle_extrapolate.py`; κ = 0.169, calibrated on the Rb points above).
-This assumes κ carries over to the other codes; that has not been tested.
+**Extrapolation to all codes** (*extrapolated*; `scripts/idle_extrapolate.py`; κ = 0.169, calibrated on the
+Rb points above). This assumes κ carries over to the other codes, and uses the linear rule outside its
+validated range, so the T₂ column is a conservative upper bound.
 
 | Code | 2-AOD ms | p_eff @ p=0.1%, Rb 1.5 s | p_eff, Cs 12.6 s | 4-AOD ms | p_eff, Rb | T₂ for Δp ≤ 0.01% (2-AOD / 4-AOD) |
 |---|---|---|---|---|---|---|
@@ -107,29 +130,92 @@ This assumes κ carries over to the other codes; that has not been tested.
 | [[780,156,≤22]] | 23.24 | 0.230% | 0.116% | 14.90 | 0.184% | 19.7 s / 12.6 s |
 | [[975,195,≤24]] | 22.70 | 0.227% | 0.115% | 14.60 | 0.182% | 19.2 s / 12.3 s |
 
-Interpretation: the paper's headline [[300,60,14]] result (about 10⁻¹¹ per round at p = 0.1%) assumes no
-idling. On Rb at T₂ = 1.5 s with today's AODs, that code would behave like p ≈ 0.16%. With a local slope of
-p^7–p^9, that means roughly 30–80× higher LER. The larger codes are hit harder,
-because their slower cycles roughly double their effective p.
+Interpretation (*extrapolated*): the paper's headline [[300,60,14]] result (about 10⁻¹¹ per round at
+p = 0.1%) assumes no idling. On Rb at T₂ = 1.5 s with today's AODs, the linear rule says that code would
+behave like p ≈ 0.16%, which with a local slope of p^7–p^9 means roughly 30–80× higher LER. The slower large
+codes roughly double their effective p. These statements depend on the rule holding at p = 0.1%.
+
+### Hardware dependence: coherence, schedule and memory length
+
+![step2](results/fig_step2.png)
+
+All on [[150,30,10]], X basis, p = 0.3%, Relay-BP (`scripts/exp4_relay.py`, `scripts/step2_analysis.py`).
+
+- **Coherence sweep.** In a pure-dephasing model, cycle time and T₂ enter only through T_SE/T₂, so sweeping
+  T₂ at fixed cycle time covers the same q_cycle values as sweeping cycle time. Panel (b) is drawn from the
+  fitted rule; only its orange points are simulated.
+
+  | T₂ | 0.75 s | 1.5 s | 3 s | 6 s | 12.6 s |
+  |---|---|---|---|---|---|
+  | LER ratio vs. no idling | 6.99 | 3.16 | 1.76 | 1.19 | 1.02 |
+  | Δp (percentage points) | 0.106 | 0.056 | 0.025 | 0.007 [0.002, 0.011] | 0.000 ± 0.004 |
+  | Δp / q_cycle | 0.18 | 0.19 | 0.17 | 0.09 | ≈ 0 |
+
+  For T₂ ≤ 3 s the rule holds. At 6 s the shift is about half the linear prediction, and at 12.6 s it is
+  zero within error: small amounts of dephasing are absorbed more than proportionally.
+- **Schedule distribution.** The yarn repository gives only total transport time per cycle, so the same
+  8.83 ms was redistributed across the 24 layers (T₂ = 1.5 s). Making the moves onto one data block three
+  times longer changed the LER by under 5% (ratios 0.99 and 1.05; 95% CIs include 1). Concentrating all of
+  it before a single pulse per round lowered it to 0.71× uniform (95% CI 0.56–0.89), whether before the first
+  or the last pulse. Uniform spreading is accurate to about 30% and errs on the pessimistic side.
+- **Memory length.** Per-round rates from Relay-BP depend on the number of rounds: without idling,
+  1.66e-3, 2.96e-3 and 6.56e-3 at 3, 5 and 10 rounds. The growth is too steep to be a boundary effect alone;
+  nearly all failures are BP non-convergence, which worsens as the decoding problem grows. The idling penalty
+  ratio is stable: 2.74 (68% CI 2.44–3.06), 3.16 (2.81–3.54) and 2.75 (2.45–3.10). Five-round per-round
+  rates are therefore not a round-independent summary of absolute performance with this decoder, but the
+  ratios and effective-error shifts reported here are.
 
 ### Experiment 2: heralded erasures and atom loss ([[150,30,10]], X basis)
 
 ![exp2](results/exp2_heralds.png)
 
-| Scenario | Decoder | LER/round | Herald gain |
+| Scenario | Decoder | LER/round | Herald gain (same model, with vs. without heralds) |
 |---|---|---|---|
 | p₂ = 0.4%, no erasure conversion | standard | 1.95e-2 | — |
 | p₂ = 0.4%, 50% → erasures | unaware | 6.26e-3 | |
-| | aware | 2.60e-4 | **24×** |
+| | aware | 2.60e-4 | **24×** (95% CI 17–36) |
 | p₂ = 0.4%, 90% → erasures | unaware | 1.97e-3 | |
-| | aware | < 5.0e-6 (0 / 40,000 shots) | **> 390×** |
+| | aware | ≤ 1.5e-5 (0 / 40,000 shots; 95% one-sided) | **> 130×** at 95% |
 | p = 0.2% + 0.5% data loss/cycle, heralded at cycle end | unaware | 8.63e-4 | |
-| | aware | 2.82e-4 | **3.1×** |
-| same, heralded immediately | aware | 2.37e-4 | 1.2× over cycle-end (CIs overlap) |
+| | aware | 2.82e-4 | **3.1×** (95% CI 2.1–4.6) |
+| same, heralded immediately | aware | 2.37e-4 | 1.19 vs. cycle end (95% CI 0.71–2.22; unresolved) |
 | reference: p = 0.2%, no loss | standard | 1.55e-4 | |
 
 In the erasure scenarios, the other noise locations stay at p = 0.1%. Herald-aware decoding is also faster:
 BP converges more often once it knows where the erasures are.
+
+### Headline ratios with confidence intervals
+
+Parametric bootstrap over both binomial counts (`scripts/headline_ratios.py`); shot and failure counts for
+every point are in `results/headline_ratios.md`.
+
+| Comparison (LER/round ratio) | Ratio | 68% CI | 95% CI |
+|---|---|---|---|
+| p = 0.2%: Rb transport idling / none | 5.65 | 4.68–6.99 | 3.95–8.75 |
+| p = 0.2%: Rb + 1 ms readout / none | 7.21 | 6.00–8.88 | 5.03–11.17 |
+| p = 0.2%: Cs + 1 ms readout / none | 1.26 | 1.00–1.61 | 0.78–2.05 |
+| p = 0.3%: Rb transport idling / none | 3.16 | 2.83–3.55 | 2.53–3.97 |
+| p = 0.3%: Rb + 1 ms readout / none | 3.42 | 3.05–3.83 | 2.72–4.29 |
+| p = 0.3%: Cs + 1 ms readout / none | 1.31 | 1.17–1.47 | 1.04–1.65 |
+| X-only decoding, p = 0.3%: Rb + readout / none | 3.69 | 3.29–4.14 | 2.94–4.64 |
+| X-only decoding, p = 0.2%: Rb + readout / none | 8.06 | 6.84–9.64 | 5.86–11.67 |
+| Z-only decoding, p = 0.3%: Rb + readout / none | 1.07 | 0.96–1.21 | 0.85–1.35 |
+| Erasure f = 0.5: unaware / aware | 24.1 | 20.0–29.5 | 17.0–36.0 |
+| Loss, cycle-end herald: unaware / aware | 3.06 | 2.50–3.75 | 2.06–4.57 |
+| Loss, aware: cycle-end / immediate herald | 1.19 | 0.91–1.61 | 0.71–2.22 |
+
+## In progress: the paper's own decoder, and transfer to [[300,60,14]]
+
+The idling penalty is being re-measured with the paper's telescoping decoder (yarn, GPU stages on an NVIDIA
+DGX Spark plus CPU stages and Gurobi), on [[150,30,10]] and on [[300,60,14]], the code behind the paper's
+headline memory result. The plan: fit κ on [[150,30,10]] for this decoder, freeze it, predict the
+[[300,60,14]] idling penalty from that code's own idle-free curve, and compare with direct simulation
+(`scripts/exp3_transfer.py`, `scripts/transfer_analysis.py`). Results are not included yet.
+
+One early observation: at p = 0.45–0.55% on [[300,60,14]], almost every logical failure is a shot that no
+stage certified within its time budget (the decoder scores such shots against the all-zero correction). A
+longer offline integer-programming solve (`scripts/nc_redecode.py`, 120 s per shot) recovered 2 of 199 such
+shots, so counting them as failures is justified for this decoder and budget.
 
 ## Caveats
 
@@ -137,10 +223,11 @@ BP converges more often once it knows where the erasures are.
   where BP didn't converge, so absolute LERs are worse than the paper's telescoping decoder would give.
   Ratios between noise models (same decoder on both sides) are more reliable, and the X-only cross-check
   agrees with them.
-- **One code, 5 rounds, p ≥ 0.2%.** p = 0.1% is out of Monte Carlo reach on this machine. The rule that
-  converts dephasing into an effective p is calibrated at p = 0.2–0.3% on [[150,30,10]] only. Applying it to
-  other codes assumes κ carries over. That is plausible, because all mitten codes have check weight 9, data
-  degree 6 and 24 layers per cycle, but it has not been checked.
+- **Scope.** The Relay-BP results are for one code at p ≥ 0.2%; p = 0.1% is out of Monte Carlo reach here.
+  The effective-p rule is calibrated at p = 0.2–0.3% on [[150,30,10]], is accurate only for
+  q_cycle ≳ 0.15%, and its transfer to other codes is being tested on [[300,60,14]] (in progress).
+- **Round count.** Absolute per-round rates from Relay-BP grow with memory length (a decoder effect); penalty
+  ratios do not.
 - **Idling model.** Markovian Pauli dephasing at a fixed T₂, with T₁ ignored. It also assumes dynamical
   decoupling achieves the static-array T₂ during QEC operation. It omits transport heating, motional
   dephasing of moved ancillas, and light shifts or scattering from Rydberg and imaging light on idle atoms.
@@ -152,13 +239,16 @@ BP converges more often once it knows where the erasures are.
 - **Loss model is optimistic.** A lost atom is treated as a depolarizing erasure that is perfectly replaced
   at the end of the cycle. In reality, a missing atom turns its remaining gates into no-ops, which makes the
   checks it touches random until it is replaced (Perrin et al.; Baranes et al.). The real cost of loss is
-  therefore higher.
+  therefore higher, and no hardware claim is made about whether end-of-cycle loss detection is sufficient.
 - **Herald-aware decoding is offline.** Herald-aware decoding builds a new Relay-BP decoder for every shot
   that has heralds. That's fine for a study, but it is not a real-time decoder.
+- **Reproducibility of seeds.** Experiments 1–2 seeded each point from Python's per-process randomized
+  `hash()`, so they are reproducible statistically but not shot for shot. All later runs record
+  deterministic (CRC32) seeds.
 
-## Relevance to neural decoders (next step for #2)
+## Relevance to neural decoders (later direction for #2)
 
-- **The baseline to beat** is now herald-aware Relay-BP. It needs a per-shot rebuild, which is a latency
+- **The baseline to beat** is herald-aware Relay-BP. It needs a per-shot rebuild, which is a latency
   problem, and it still fails mostly by BP non-convergence.
 - **The fit for a Cascade-style CNN:** a decoder that takes herald bits as an extra input channel would avoid
   the per-shot rebuild. It could also learn the "missing atom makes checks random" effect that the
@@ -172,13 +262,16 @@ BP converges more often once it knows where the erasures are.
 ## Reproduce
 
 ```bash
-cd ~/qec && source .venv/bin/activate          # native arm64 Python 3.13; stim 1.16, relay-bp 0.3.0
+git clone --recurse-submodules https://github.com/reccealexander/mitten-qec.git && cd mitten-qec
+python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 python scripts/idle_budget.py                  # analytic per-cycle idle budget, all codes
 python scripts/exp1_idle.py                    # ~3.5 h on 10 cores
 python scripts/exp2_heralds.py                 # ~3 h
 python scripts/zcheck_decoupled.py Z 0.003; python scripts/zcheck_decoupled.py X 0.003; python scripts/zcheck_decoupled.py X 0.002
-python scripts/idle_extrapolate.py && python scripts/analyze.py   # tables + figures
+python scripts/exp4_relay.py t2sweep profiles rounds   # step-2 hardware checks, ~3 h
+python scripts/idle_extrapolate.py && python scripts/analyze.py && python scripts/step2_analysis.py
+python scripts/headline_ratios.py              # ratio CIs and run-configuration table
 ```
 
-The yarn toolkit (MIT) is sparse-cloned in `external/yarn` (without movies or assets). The paper PDF and its
-extracted text are in `references/mitten_pdf/`.
+The yarn toolkit (MIT) is included as the `external/yarn` submodule. The mitten paper is arXiv:2607.28795;
+its PDF is not redistributed here.
