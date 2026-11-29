@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from naqec.circuits import NoiseModel  # noqa: E402
-from naqec.telescope_run import run_point_T  # noqa: E402
+from naqec.telescope_run import HARD_KILL_PAD_S, run_point_T  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "results" / "exp3_transfer.jsonl"
 T_SE_MS = {"[[150,30,10]]": 8.83, "[[300,60,14]]": 10.98}
@@ -32,6 +32,8 @@ PLANS = {
                   for lab, kw in (("paper", {}), ("rb_transport", idle("[[150,30,10]]")))],
     "code300": [("[[300,60,14]]", p, "paper", {}, 5) for p in (0.0045, 0.005, 0.0055, 0.006, 0.0065)]
                + [("[[300,60,14]]", p, "rb_transport", idle("[[300,60,14]]"), 5) for p in (0.0045, 0.005)],
+    "code300b": [("[[300,60,14]]", 0.004, "rb_transport", idle("[[300,60,14]]"), 5)],
+    "code300hi": [("[[300,60,14]]", 0.006, "paper", {}, 5)],
 }
 
 def run_one(plan, i, max_err, tlim):
@@ -67,10 +69,10 @@ if __name__ == "__main__":
         proc = subprocess.Popen([sys.executable, "-u", __file__, plan, str(max_err), str(tlim), "--one", str(i)],
                                 start_new_session=True)
         try:
-            proc.wait(timeout=tlim + 1800)
+            proc.wait(timeout=tlim + HARD_KILL_PAD_S)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
-            print(f"{code} {label:<13} p={p:.4f}: TIMED OUT after {tlim + 1800:.0f}s, killed", flush=True)
+            print(f"{code} {label:<13} p={p:.4f}: TIMED OUT after {tlim + HARD_KILL_PAD_S:.0f}s, killed", flush=True)
         else:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)  # reap any leftover decoder workers

@@ -36,3 +36,12 @@ scripts/nc_redecode_loop.sh
 
 # Local research report
 /report/
+
+# Live Spark snapshots and machine-specific run state
+/results/spark/
+
+# Incremental decoder checkpoints (contain full sampled batches)
+/results/checkpoints/
+
+# Local monitor for remote Spark runs (machine-specific)
+scripts/spark_watch.py

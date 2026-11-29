@@ -37,10 +37,20 @@ def make_config():
     return cfg
 
 
+# Callers that run each point in a child process hard-kill it at time_limit_s + HARD_KILL_PAD_S
+# (scripts/exp3_transfer.py). A chunk is not started if, judging by the last chunk's duration,
+# it would still be running at that deadline (minus GUARD_MARGIN_S), since it would be lost.
+HARD_KILL_PAD_S = 1800
+GUARD_MARGIN_S = 60
+
+
 def run_point_T(code_name: str, rounds: int, nm: NoiseModel, basis: str, *, label: str, out: Path,
                 max_shots: int, max_errors: int, time_limit_s: float, chunk: int = 4000,
                 seed0: int = 0, extra: dict | None = None) -> dict:
     from telescoping_decoder import TelescopingDecoder
+    t_entry = time.time()  # includes decoder setup, to track the caller's hard-kill clock more closely
+    deadline_s = time_limit_s + HARD_KILL_PAD_S - GUARD_MARGIN_S
+    last_chunk_s = 0.0
     chunk = min(int(os.environ.get("NAQEC_CHUNK", chunk)), 20000)
     circ = memory_circuit(load_code(code_name), rounds, nm, basis)
     dec = TelescopingDecoder.from_stim_circuit(circ, init_basis=basis, config=make_config())
@@ -50,10 +60,22 @@ def run_point_T(code_name: str, rounds: int, nm: NoiseModel, basis: str, *, labe
     i = 0
     with dec:
         while shots < max_shots and fails < max_errors and time.time() - t0 < time_limit_s:
+            if time.time() - t_entry + last_chunk_s > deadline_s:
+                print(f"[run_point_T] not starting chunk {i}: last chunk took {last_chunk_s:.0f}s, "
+                      f"would pass the {time_limit_s + HARD_KILL_PAD_S:.0f}s hard-kill deadline", flush=True)
+                break
+            t_chunk = time.time()
             n = min(chunk, max_shots - shots)
             det, obs = circ.compile_detector_sampler(seed=seed0 * 100_000 + i).sample(n, separate_observables=True)
-            res = dec.decode(det.astype(np.uint8), true_obs=obs.astype(np.uint8),
-                             shot_ids=np.arange(shots, shots + n, dtype=np.uint64))
+            # Save accepted shots during a batch as well as the final result.
+            # This leaves the original sampling/batch size and decoder unchanged.
+            from .checkpoint import DecoderCheckpoints
+            checkpoints = DecoderCheckpoints().install()
+            try:
+                res = dec.decode(det.astype(np.uint8), true_obs=obs.astype(np.uint8),
+                                 shot_ids=np.arange(shots, shots + n, dtype=np.uint64))
+            finally:
+                checkpoints.close()
             # Save uncertified (NC) shots so they can be re-decoded offline with a longer IP budget.
             nc = np.flatnonzero(res.stage == 0)
             if nc.size:
@@ -69,6 +91,7 @@ def run_point_T(code_name: str, rounds: int, nm: NoiseModel, basis: str, *, labe
             for k, v in res.counts_by_stage().items():
                 stages[k] = stages.get(k, 0) + int(v)
             i += 1
+            last_chunk_s = time.time() - t_chunk
             # Cumulative progress record after every chunk, so a killed point still leaves data.
             prog = dict(label=label, code=code_name, rounds=rounds, basis=basis, p2=nm.p2, shots=shots,
                         fails=fails, stages=stages, seconds=time.time() - t0, seed0=seed0, chunk=chunk,
