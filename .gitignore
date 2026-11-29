@@ -31,21 +31,5 @@ references/
 results/nc_shots*/
 results/archive*/
 results/*.progress.jsonl
-# Local remote-machine automation
-scripts/nc_redecode_loop.sh
-
-# Local research report
-/report/
-
-# Live Spark snapshots and machine-specific run state
-/results/spark/
-
 # Incremental decoder checkpoints (contain full sampled batches)
 /results/checkpoints/
-
-# Local monitor for remote Spark runs (machine-specific)
-scripts/spark_watch.py
-
-# Local progress checkpointing for long runs (optional; telescope_run.py works without it)
-naqec/checkpoint.py
-tests/test_checkpoint.py

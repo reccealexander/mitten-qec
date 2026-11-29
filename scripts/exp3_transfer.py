@@ -34,6 +34,8 @@ PLANS = {
                + [("[[300,60,14]]", p, "rb_transport", idle("[[300,60,14]]"), 5) for p in (0.0045, 0.005)],
     "code300b": [("[[300,60,14]]", 0.004, "rb_transport", idle("[[300,60,14]]"), 5)],
     "code300hi": [("[[300,60,14]]", 0.006, "paper", {}, 5)],
+    # Second held-out transfer point: behaves like idle-free p ~ 0.59%, inside the measured range.
+    "code300c": [("[[300,60,14]]", 0.005, "rb_transport", idle("[[300,60,14]]"), 5)],
 }
 
 def run_one(plan, i, max_err, tlim):

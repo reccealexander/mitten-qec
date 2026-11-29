@@ -14,14 +14,12 @@ pipeline.
   priors, and optional telescoping-decoder integration.
 - `scripts/`: experiment drivers and analysis.
 - `results/`: numerical records, tables, and PNG figures from local experiments.
-- `REPORT.md`: initial experiment notes.
 - `external/yarn`: pinned upstream toolkit submodule providing code matrices,
   schedules, and the optional telescoping decoder.
 
 These are research simulations with simplifying assumptions. In particular, the
 loss model assumes perfect heralds and replacement, and the effective-error-rate
-extrapolation is not a direct measurement at low error rates. Consult the reports
-for decoder, confidence-interval, and hardware-model limitations.
+extrapolation is not a direct measurement at low error rates.
 
 ## Setup
 

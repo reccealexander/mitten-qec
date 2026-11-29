@@ -8,7 +8,8 @@ log(LER_round) vs log(p) to that code's own idle-free points. kappa is fitted on
 [[150,30,10]] only (mean over its idle points), then frozen and applied to
 [[300,60,14]] with that code's own cycle time. Uncertainty: parametric bootstrap
 over every binomial count (Jeffreys draw when a point has zero failures).
-Usage: transfer_analysis.py [decoder]   decoder in {telescoping, relay}
+Only the full (GPU-stage) telescoping configuration is used, so one decoder
+configuration enters the fit. Usage: transfer_analysis.py [decoder]   decoder in {telescoping, relay}
 """
 import json
 import math
@@ -41,8 +42,8 @@ def load_points(decoder):
     if decoder == "relay":
         files, keep = ["exp1_idle.jsonl"], lambda r: r["basis"] == "X" and r["label"] in ("paper", "rb_transport")
     else:
-        files, keep = ["exp3_transfer.jsonl", "exp3_transfer_spark.jsonl"], \
-            lambda r: r.get("decoder", "").startswith("telescoping") and r["rounds"] == 5 and \
+        files, keep = ["exp3_transfer.jsonl", "exp3_transfer_gpu.jsonl"], \
+            lambda r: r.get("decoder", "") == "telescoping-gpu" and r["rounds"] == 5 and \
             (r["label"] in ("paper", "rb_transport") or (r["label"] == "T2=1.5s"))
     for f in files:
         p = RES / f
@@ -113,6 +114,16 @@ def one_realisation(pts, boot):
     if not kap:
         return None
     out["kappa"] = float(np.mean(kap))
+    c300 = "[[300,60,14]]"
+    if c300 in out:  # direct fit on the larger code, reported only as a check of the transfer
+        k3 = []
+        for (c, l, p) in pts:
+            if c == c300 and l == "idle":
+                ler = draw(*pts[(c, l, p)], boot)
+                pe, _ = invert(out[c300]["coef"], ler, p * 0.5, p * 3)
+                k3.append((pe - p) / q_cycle(c300))
+        if k3:
+            out["kappa300"] = float(np.mean(k3))
     return out
 
 
@@ -124,6 +135,10 @@ def main(decoder):
     boots = [b for b in (one_realisation(pts, boot=True) for _ in range(NBOOT)) if b]
     kap = np.array([b["kappa"] for b in boots])
     print(f"decoder={decoder}: kappa = {base['kappa']:.3f}  (68%: {np.percentile(kap,16):.3f}-{np.percentile(kap,84):.3f})")
+    k3 = np.array([b["kappa300"] for b in boots if "kappa300" in b])
+    if "kappa300" in base:
+        print(f"  check: kappa fitted directly on [[300,60,14]] = {base['kappa300']:.3f} "
+              f"(68%: {np.percentile(k3,16):.3f}-{np.percentile(k3,84):.3f}) — not used for the prediction")
 
     c300 = "[[300,60,14]]"
     rows = []
@@ -152,7 +167,9 @@ def main(decoder):
                      + (" (prediction extrapolates paper curve)" if r["extrapolated"] else ""))
         print(line)
     (RES / f"transfer_{decoder}.json").write_text(json.dumps(dict(kappa=base["kappa"],
-        kappa_lo=float(np.percentile(kap, 16)), kappa_hi=float(np.percentile(kap, 84)), rows=rows), indent=1))
+        kappa_lo=float(np.percentile(kap, 16)), kappa_hi=float(np.percentile(kap, 84)),
+        kappa300=base.get("kappa300"), kappa300_lo=float(np.percentile(k3, 16)) if len(k3) else None,
+        kappa300_hi=float(np.percentile(k3, 84)) if len(k3) else None, rows=rows), indent=1))
     plot(decoder, pts, base, boots, rows)
 
 
@@ -165,36 +182,61 @@ def _wilson(k, n, z=1.0):
 
 
 def plot(decoder, pts, base, boots, rows):
+    """Left: kappa fitted on [[150,30,10]] (idle-free fit shifted by kappa*q, 68% band).
+    Right: the same kappa frozen and applied to the [[300,60,14]] idle-free fit, against held-out
+    direct simulations with idling. Bands resample every binomial count (so they carry the
+    uncertainty of kappa and of each code's idle-free fit); the shifted fit is drawn only where
+    it stays inside the measured idle-free range (no extrapolation)."""
     codes = [c for c in T_SE_MS if c in base]
-    fig, axes = plt.subplots(1, len(codes), figsize=(5.6 * len(codes), 4.3), dpi=160, squeeze=False)
+    fig, axes = plt.subplots(1, len(codes), figsize=(5.6 * len(codes), 4.4), dpi=160, squeeze=False, sharey=True)
+    ymin, ymax = np.inf, -np.inf
     for ax, code in zip(axes[0], codes):
         ax.grid(True, color=GRID, lw=0.8)
-        for s in ("top", "right"):
-            ax.spines[s].set_visible(False)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
         pr = base[code]["prange"]
-        grid = np.linspace(pr[0] * 0.95, pr[1] * 1.05, 200)
-        ax.plot(grid * 100, curve(base[code]["coef"], grid), color=SERIES[0], lw=1.2, alpha=0.6)
-        for lab, col, name in (("paper", SERIES[0], "no idling (measured)"), ("idle", SERIES[1], "Rb T2=1.5 s idling (measured)")):
-            rr = [r for r in rows if r["code"] == code and r["label"] == lab and r["fails"] > 0]
+        kq = base["kappa"] * q_cycle(code)
+        # Idle-free fit: solid over the measured range, dashed where extrapolated below it.
+        grid = np.linspace(pr[0], pr[1], 200)
+        ax.plot(grid * 100, curve(base[code]["coef"], grid), color=SERIES[0], lw=1.2, alpha=0.7,
+                label="idle-free fit (quadratic in log–log)")
+        ext = np.linspace(pr[0] - kq, pr[0], 40)
+        ax.plot(ext * 100, curve(base[code]["coef"], ext), color=SERIES[0], lw=1.2, alpha=0.7, ls=(0, (2, 2)))
+        # Shifted fit = idling curve: fitted (left) or predicted with frozen kappa (right).
+        fitted = code == "[[150,30,10]]"
+        lab = ("fitted idling curve: idle-free fit shifted by κ·q (68% band)" if fitted
+               else "predicted idling curve: frozen κ (68% band)")
+        # Drawn only where p + kappa*q stays inside the measured idle-free range (no extrapolation).
+        gp = np.linspace(pr[0] - kq, pr[1] - kq, 100)
+        preds = np.array([curve(b[code]["coef"], gp + b["kappa"] * q_cycle(code)) for b in boots if code in b])
+        band_lo, band_hi = np.percentile(preds, 16, 0), np.percentile(preds, 84, 0)
+        ax.fill_between(gp * 100, band_lo, band_hi, color=SERIES[2], alpha=0.25, lw=0, label=lab)
+        ax.plot(gp * 100, np.median(preds, 0), color=SERIES[2], lw=2)
+        ymin, ymax = min(ymin, band_lo.min()), max(ymax, band_hi.max())
+        for lab_, col, name in (("paper", SERIES[0], "no idling (simulated)"), ("idle", SERIES[1], "Rb T₂ = 1.5 s idling (simulated)")):
+            rr = [r for r in rows if r["code"] == code and r["label"] == lab_ and r["fails"] > 0]
             if rr:
                 x = np.array([r["p"] for r in rr]) * 100; y = np.array([r["ler"] for r in rr])
                 ax.errorbar(x, y, yerr=[y - np.array([r["lo"] for r in rr]), np.array([r["hi"] for r in rr]) - y],
-                            color=col, marker="o", ms=8, mec="white", mew=2, lw=0, elinewidth=2, label=name)
-        if code == "[[300,60,14]]":
-            gp = np.linspace(pr[0] * 0.95, pr[1], 100)
-            preds = np.array([curve(b[code]["coef"], gp + b["kappa"] * q_cycle(code)) for b in boots if code in b])
-            ax.fill_between(gp * 100, np.percentile(preds, 16, 0), np.percentile(preds, 84, 0), color=SERIES[2],
-                            alpha=0.25, lw=0, label="predicted from frozen κ (68% band)")
-            ax.plot(gp * 100, np.median(preds, 0), color=SERIES[2], lw=2)
+                            color=col, marker="o", ms=5, mec="white", mew=1, lw=0, elinewidth=1.6, capsize=3,
+                            label=name, zorder=5)
+                ymin, ymax = min(ymin, min(r["lo"] for r in rr)), max(ymax, max(r["hi"] for r in rr))
+        for r in rows:
+            if r["code"] == code and r["label"] == "idle" and "pred" in r:
+                ax.annotate(f"simulated / predicted = {r['ler'] / r['pred']:.2f}", (r["p"] * 100, r["ler"]),
+                            xytext=(9, -13), textcoords="offset points", fontsize=7.5, color=INK2)
         ax.set_yscale("log")
         ax.set_xlabel("physical error rate p (%)", color=INK)
-        ax.set_ylabel("block logical error rate per SE round", color=INK)
-        t = f"{code}, T_SE = {T_SE_MS[code]} ms (2-AOD)"
-        if code == "[[150,30,10]]":
-            t += f" — κ fit: {base['kappa']:.3f}"
-        ax.set_title(t, fontsize=9, loc="left", color=INK)
-        ax.legend(frameon=False, fontsize=7.5)
-    fig.suptitle(f"decoder: {decoder}", fontsize=9, x=0.01, ha="left", color=INK2)
+        t = f"{code}, T_SE = {T_SE_MS[code]} ms (2-AOD), Δp = κ·q = {kq * 100:.3f} pp\n"
+        t += (f"κ fitted here: {base['kappa']:.3f}" if fitted else "κ frozen from [[150,30,10]]" + (
+            f"; fitted directly on this code as a check: {base['kappa300']:.3f}" if "kappa300" in base else ""))
+        ax.set_title(t, fontsize=8.5, loc="left", color=INK)
+        ax.legend(frameon=False, fontsize=7, loc="lower right")
+    axes[0][0].set_ylabel("block logical error rate per SE round", color=INK)
+    for ax in axes[0]:
+        ax.set_ylim(ymin / 2.5, ymax * 2.5)
+    fig.suptitle(f"decoder: {decoder} — bands: parametric bootstrap over all binomial counts (κ and both idle-free fits);"
+                 " 68% Wilson error bars, mostly smaller than the markers", fontsize=7.5, x=0.01, ha="left", color=INK2)
     fig.tight_layout()
     fig.savefig(RES / f"fig_transfer_{decoder}.png"); fig.savefig(RES / f"fig_transfer_{decoder}.pdf")
 

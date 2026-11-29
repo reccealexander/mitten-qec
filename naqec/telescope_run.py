@@ -26,7 +26,7 @@ except ModuleNotFoundError as exc:
 
 
 def use_gpu() -> bool:
-    """GPU stages S1/S2 only when NAQEC_GPU=1 (e.g. on the DGX Spark)."""
+    """GPU stages S1/S2 only when NAQEC_GPU=1 (e.g. on a CUDA GPU)."""
     return os.environ.get("NAQEC_GPU") == "1"
 
 
